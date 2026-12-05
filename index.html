@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>단어장 플래시카드</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,10 +27,12 @@
     background: var(--bg);
     color: var(--text);
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     align-items: center;
     padding: 16px;
+    -webkit-text-size-adjust: 100%;
   }
   header {
     width: 100%;
@@ -54,8 +57,12 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    margin-top: 12px;
     margin-bottom: 12px;
   }
+  /* 넓은 화면에서는 도구 묶음이 기존처럼 한 줄에 펼쳐지고, 접기 버튼은 숨긴다. */
+  .controls .tools-panel { display: contents; }
+  .controls .tools-toggle { display: none; }
   .controls .group {
     display: flex;
     gap: 4px;
@@ -82,6 +89,8 @@
   .btn:hover { background: #475569; }
   .btn.active { background: var(--accent); color: #0f172a; font-weight: 600; }
   .btn.danger:hover { background: var(--unknown); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .hint-short { display: none; }
 
   .card-wrap {
     width: 100%;
@@ -107,6 +116,8 @@
     transition: border-color 0.2s, transform 0.05s;
     user-select: none;
   }
+  /* 넓은 화면에서는 예전과 같이 카드가 내용만큼 늘어난다. */
+  .card-inner { display: contents; }
   .card:hover { border-color: var(--accent); }
   .card:active { transform: scale(0.998); }
   .term {
@@ -181,7 +192,7 @@
 
   .actions {
     display: grid;
-    grid-template-columns: 1fr 2fr 2fr 1fr;
+    grid-template-columns: 1fr 1.5fr 1.15fr 1.5fr 1fr;
     gap: 8px;
   }
   .actions .btn { padding: 14px; font-size: 15px; }
@@ -328,10 +339,99 @@
   }
   .sync-status b { color: var(--text); }
 
+  /* ---------------------------------------------------------------
+     폰 화면 (390×844 기준): 통계 1줄 · 자주 쓰는 컨트롤만 · 카드는 화면 가운데 크게
+     --------------------------------------------------------------- */
+  @media (max-width: 600px) {
+    body {
+      height: 100dvh;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+    }
+
+    header {
+      flex-wrap: nowrap;
+      gap: 4px 8px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      margin-bottom: 6px;
+      font-size: 11px;
+      overflow: hidden;
+    }
+    header .title { display: none; }
+    header .stat-total { display: none; }
+    header .stat { white-space: nowrap; }
+    header .stat strong { font-size: 11px; }
+    .sync-chip { margin-left: auto; padding: 3px 8px; font-size: 10.5px; }
+
+    .progress-bar { height: 4px; margin-bottom: 0; }
+
+    .controls { margin-top: 8px; margin-bottom: 8px; gap: 5px; }
+    .controls .group { padding: 3px; gap: 3px; }
+    .controls .group label { display: none; }
+    .controls .tools-toggle { display: inline-block; }
+    .controls .tools-panel { display: none; flex-direction: column; align-items: flex-start; gap: 5px; }
+    .controls .tools-panel.open { display: flex; }
+    .controls .tools-panel .group { flex-wrap: wrap; }
+    .btn { padding: 7px 10px; font-size: 12.5px; border-radius: 7px; }
+
+    .card-wrap { gap: 10px; min-height: 0; }
+    /* 카드는 남는 높이를 다 쓰고, 내용이 길면 카드 안에서만 스크롤된다.
+       (정의가 길어도 모름/잘알 버튼은 항상 화면 안에 둔다) */
+    .card {
+      flex: 1;
+      min-height: 0;
+      padding: 22px 16px;
+      border-radius: 14px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .card-inner {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      margin: auto 0;
+    }
+    .term { font-size: 30px; line-height: 1.35; margin-bottom: 8px; }
+    .def { font-size: 20px; line-height: 1.55; margin-top: 14px; padding-top: 14px; }
+    .prep-answer { font-size: 24px; }
+    .prep-original { font-size: 15px; margin-top: 10px; }
+    .tip { margin-top: 8px; font-size: 13px; }
+    .meta { margin-top: 10px; gap: 6px; font-size: 11px; }
+
+    .actions {
+      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-areas: "unknown flip known" "prev prev next";
+      gap: 6px;
+    }
+    #btn-unknown { grid-area: unknown; }
+    #btn-flip { grid-area: flip; }
+    #btn-known { grid-area: known; }
+    #btn-prev { grid-area: prev; }
+    #btn-next { grid-area: next; }
+    .actions .btn { min-height: 54px; padding: 12px 4px; font-size: 14.5px; border-radius: 10px; }
+    #btn-prev, #btn-next { min-height: 44px; font-size: 13.5px; }
+
+    .hint { font-size: 11px; padding: 2px 0 0; white-space: nowrap; overflow: hidden; }
+    .hint-full { display: none; }
+    .hint-short { display: inline; }
+    .hint kbd { font-size: 10px; padding: 1px 4px; }
+  }
+
   @media (max-width: 520px) {
     .modal { padding: 16px; }
     .modal-actions { grid-template-columns: 1fr; }
-    .sync-chip { font-size: 11px; padding: 4px 8px; }
+    .sync-chip { font-size: 11px; padding: 3px 8px; }
+  }
+
+  /* 아주 좁은 폰 (아이폰 SE 1세대 320px 등) */
+  @media (max-width: 380px) {
+    header { font-size: 10px; gap: 4px 6px; padding: 6px 8px; }
+    header .stat strong { font-size: 10px; }
+    .sync-chip { font-size: 10px; padding: 3px 6px; }
+    .controls .group { padding: 2px; }
+    .btn { padding: 7px 8px; font-size: 12px; }
   }
 </style>
 </head>
@@ -339,7 +439,7 @@
 
 <header>
   <span class="title">📚 단어장</span>
-  <span class="stat">전체 <strong id="stat-total">0</strong></span>
+  <span class="stat stat-total">전체 <strong id="stat-total">0</strong></span>
   <span class="stat">진도 <strong id="stat-progress">0</strong></span>
   <span class="stat">✅ 잘앎 <strong id="stat-known">0</strong></span>
   <span class="stat">❌ 모름 <strong id="stat-unknown">0</strong></span>
@@ -349,7 +449,7 @@
 
 <div class="progress-bar"><div class="fill" id="progress-fill" style="width: 0%"></div></div>
 
-<div class="controls" style="margin-top: 12px;">
+<div class="controls">
   <div class="group">
     <label>모드</label>
     <button class="btn" data-filter="unseen">미학습</button>
@@ -362,45 +462,54 @@
     <button class="btn mode-toggle" id="btn-blank" aria-pressed="false">🧩 전치사 빈칸</button>
   </div>
   <div class="group">
-    <label>출처</label>
-    <button class="btn" data-source="all">전체</button>
-    <button class="btn" data-source="Anki">Anki</button>
-    <button class="btn" data-source="Quizlet">Quizlet</button>
-  </div>
-  <div class="group">
     <button class="btn" id="btn-shuffle">🔀 섞기</button>
-    <button class="btn" id="btn-export-unknown">📄 모름 CSV</button>
-    <button class="btn" id="btn-backup">💾 전체 백업</button>
-    <button class="btn" id="btn-restore">📥 백업 복원</button>
-    <input id="backup-file" type="file" accept="application/json,.json" hidden>
-    <button class="btn danger" id="btn-reset">🗑️ 초기화</button>
+    <button class="btn tools-toggle" id="btn-tools" type="button" aria-expanded="false" aria-controls="tools-panel">🧰 도구</button>
   </div>
-  <div class="group">
-    <label>동기화</label>
-    <button class="btn" id="btn-sync">☁️ 동기화</button>
+  <div class="tools-panel" id="tools-panel">
+    <div class="group">
+      <label>출처</label>
+      <button class="btn" data-source="all">전체</button>
+      <button class="btn" data-source="Anki">Anki</button>
+      <button class="btn" data-source="Quizlet">Quizlet</button>
+    </div>
+    <div class="group">
+      <button class="btn" id="btn-export-unknown">📄 모름 CSV</button>
+      <button class="btn" id="btn-backup">💾 전체 백업</button>
+      <button class="btn" id="btn-restore">📥 백업 복원</button>
+      <input id="backup-file" type="file" accept="application/json,.json" hidden>
+      <button class="btn danger" id="btn-reset">🗑️ 초기화</button>
+    </div>
+    <div class="group">
+      <label>동기화</label>
+      <button class="btn" id="btn-sync">☁️ 동기화</button>
+    </div>
   </div>
 </div>
 
 <div class="card-wrap">
   <div class="card" id="card">
-    <div class="term" id="term">로딩 중...</div>
-    <div class="def hidden" id="blank-def"></div>
-    <div class="def hidden" id="def"></div>
-    <div class="tip" id="tip"></div>
-    <div class="meta" id="meta"></div>
+    <div class="card-inner">
+      <div class="term" id="term">로딩 중...</div>
+      <div class="def hidden" id="blank-def"></div>
+      <div class="def hidden" id="def"></div>
+      <div class="tip" id="tip"></div>
+      <div class="meta" id="meta"></div>
+    </div>
   </div>
   <div class="actions">
     <button class="btn" id="btn-prev">← 이전</button>
     <button class="btn unknown" id="btn-unknown">❌ 모름 (2)</button>
+    <button class="btn" id="btn-flip">🔄 뒤집기</button>
     <button class="btn known" id="btn-known">✅ 잘 앎 (1)</button>
     <button class="btn" id="btn-next">건너뛰기 →</button>
   </div>
   <div class="hint">
-    <kbd>Space</kbd>/<kbd>0</kbd> 뒤집기 ·
+    <span class="hint-full"><kbd>Space</kbd>/<kbd>0</kbd> 뒤집기 ·
     <kbd>1</kbd> 잘 앎 ·
     <kbd>2</kbd> 모름 ·
     <kbd>←</kbd> <kbd>→</kbd> 이전/다음 ·
-    <kbd>S</kbd> 섞기
+    <kbd>S</kbd> 섞기</span>
+    <span class="hint-short"><kbd>Space</kbd> 뒤집기 · <kbd>1</kbd> 잘앎 · <kbd>2</kbd> 모름 · <kbd>←</kbd><kbd>→</kbd></span>
   </div>
 </div>
 
@@ -914,11 +1023,31 @@ document.getElementById("btn-blank").addEventListener("click", () => {
 });
 
 document.getElementById("card").addEventListener("click", flip);
+
 document.getElementById("btn-known").addEventListener("click", () => mark("known"));
 document.getElementById("btn-unknown").addEventListener("click", () => mark("unknown"));
+document.getElementById("btn-flip").addEventListener("click", flip);
 document.getElementById("btn-next").addEventListener("click", next);
 document.getElementById("btn-prev").addEventListener("click", prev);
 document.getElementById("btn-shuffle").addEventListener("click", reshuffle);
+
+// 폰에서는 [🧰 도구] 로 출처·백업·초기화·동기화 묶음을 접고 펼친다.
+const toolsToggle = document.getElementById("btn-tools");
+const toolsPanel = document.getElementById("tools-panel");
+
+function setToolsOpen(open) {
+  toolsPanel.classList.toggle("open", open);
+  toolsToggle.classList.toggle("active", open);
+  toolsToggle.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+toolsToggle.addEventListener("click", () => setToolsOpen(!toolsPanel.classList.contains("open")));
+toolsPanel.addEventListener("click", (event) => {
+  const button = event.target.closest ? event.target.closest("button") : null;
+  if (!button) return;
+  // 좁은 화면에서는 도구를 하나 쓰면 접어서 카드 자리를 돌려준다.
+  if (window.matchMedia("(max-width: 600px)").matches) setToolsOpen(false);
+});
 document.getElementById("btn-export-unknown").addEventListener("click", exportUnknownCsv);
 document.getElementById("btn-backup").addEventListener("click", exportBackup);
 document.getElementById("btn-restore").addEventListener("click", () => {
@@ -931,18 +1060,76 @@ document.getElementById("backup-file").addEventListener("change", async (event) 
 });
 document.getElementById("btn-reset").addEventListener("click", reset);
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !document.getElementById("sync-modal").classList.contains("hidden")) {
-    closeSyncModal();
-    return;
+// ---------------------------------------------------------------
+// ⌨️ 키보드 단축키 (로지텍 K380 같은 블루투스 키보드 포함)
+// e.key 대신 e.code 를 쓰는 이유: 한글 입력 상태에서는 e.key 가 "ㄴ" 처럼
+// 한글 자모로 들어와 영문 단축키가 먹지 않는다. e.code 는 키의 물리적 위치라
+// 한/영·대소문자와 상관없이 같은 값이 온다.
+// ---------------------------------------------------------------
+const KEY_ACTIONS = {
+  Space: "flip", Enter: "flip", NumpadEnter: "flip",
+  Digit0: "flip", Numpad0: "flip", ArrowUp: "flip", ArrowDown: "flip",
+  Digit1: "known", Numpad1: "known", KeyJ: "known", KeyO: "known",
+  Digit2: "unknown", Numpad2: "unknown", KeyX: "unknown",
+  ArrowLeft: "prev", ArrowRight: "next",
+  KeyS: "shuffle",
+};
+
+// e.code 를 주지 않는 예전 브라우저용 보조 표
+const KEY_FALLBACK = {
+  " ": "Space", spacebar: "Space", Enter: "Enter", "0": "Digit0",
+  "1": "Digit1", "2": "Digit2",
+  ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
+  s: "KeyS", S: "KeyS", j: "KeyJ", J: "KeyJ", o: "KeyO", O: "KeyO", x: "KeyX", X: "KeyX",
+};
+
+function syncModalOpen() {
+  const modal = document.getElementById("sync-modal");
+  return !!modal && !modal.classList.contains("hidden");
+}
+
+// 입력창·선택상자·편집 가능한 곳에 포커스가 있으면 단축키를 쓰지 않는다.
+function isTextEntry(el) {
+  if (!el || !el.tagName) return false;
+  const tag = el.tagName.toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return el.isContentEditable === true;
+}
+
+function runKeyboardAction(action) {
+  if (action === "flip") flip();
+  else if (action === "known") mark("known");
+  else if (action === "unknown") mark("unknown");
+  else if (action === "next") next();
+  else if (action === "prev") prev();
+  else if (action === "shuffle") reshuffle();
+}
+
+document.addEventListener("keydown", (event) => {
+  if (syncModalOpen()) {
+    if (event.code === "Escape" || event.key === "Escape") {
+      event.preventDefault();
+      closeSyncModal();
+    }
+    return;                       // 모달이 열려 있으면 학습 단축키는 잠근다
   }
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
-  if (e.code === "Space" || e.key === "0") { e.preventDefault(); flip(); }
-  else if (e.key === "1") mark("known");
-  else if (e.key === "2") mark("unknown");
-  else if (e.key === "ArrowRight") next();
-  else if (e.key === "ArrowLeft") prev();
-  else if (e.key === "s" || e.key === "S") reshuffle();
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (isTextEntry(event.target) || isTextEntry(document.activeElement)) return;
+  if (event.isComposing) return;   // 한글 조합 중에는 간섭하지 않는다
+  const code = event.code || KEY_FALLBACK[event.key];
+  const action = KEY_ACTIONS[code];
+  if (!action) return;
+  event.preventDefault();          // Space·화살표로 페이지가 스크롤되지 않게
+  if (event.repeat) return;        // 키를 누르고 있어도 한 번만
+  runKeyboardAction(action);
+});
+
+// 버튼을 마우스·터치로 누른 뒤 포커스가 남아 Space/Enter 가 그 버튼을 다시
+// 누르거나 스크롤을 만들지 않도록, 클릭된 버튼은 포커스를 뗀다.
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  const button = target && target.closest ? target.closest("button") : null;
+  if (button) button.blur();
 });
 
 // ---------------------------------------------------------------
