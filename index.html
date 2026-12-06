@@ -1154,6 +1154,9 @@ const sync = {
   queued: false,
   suppress: false,
   focusAt: 0,
+  // "check" 로 판정된 뒤 사용자가 [⬆️ 올리기]/[⬇️ 내려받기] 중 하나를 고를 때까지
+  // 자동 올리기를 멈춘다. (적은 쪽이 많은 쪽을 덮어쓰는 사고 방지)
+  pendingChoice: false,
   statusText: ""
 };
 
@@ -1312,24 +1315,72 @@ function payloadTimestamp(payload) {
   return null;
 }
 
+// 검토한 카드만 "번호:상태" 로 뽑는다(개수뿐 아니라 내용까지 비교하기 위함).
+function reviewedEntriesOf(progress) {
+  const entries = {};
+  const source = progress || {};
+  Object.keys(source).forEach(key => {
+    const status = source[key];
+    if (status === "known" || status === "unknown") entries[key] = status;
+  });
+  return entries;
+}
+
+// inner 의 검토 기록이 outer 에 그대로 들어 있는지 본다.
+// 들어 있으면 outer 로 덮어써도 inner 의 기록은 하나도 사라지지 않는다.
+function progressCovers(outer, inner) {
+  const outerEntries = reviewedEntriesOf(outer);
+  const innerEntries = reviewedEntriesOf(inner);
+  return Object.keys(innerEntries).every(key => outerEntries[key] === innerEntries[key]);
+}
+
 // 로컬 상태와 Gist 상태 중 어느 쪽을 따라야 하는지 판단한다.
-// "pull" = Gist 것을 이 기기로, "push" = 이 기기 것을 Gist로, "check" = 사용자 선택 필요
+// "pull" = Gist 것을 이 기기로, "push" = 이 기기 것을 Gist로,
+// "check" = 자동으로 정하면 기록이 사라질 수 있어 사용자 선택이 필요, "none" = 그대로 둠
+//
+// 원칙: 기록이 적은 쪽이 많은 쪽을 자동으로 덮어쓰지 않는다.
+//  - 자동 push 는 이 기기 기록이 Gist 기록을 모두 담고 있고(remote ⊆ local),
+//    개수도 Gist 이상(localCount >= remoteCount)이며 이 기기가 더 최신일 때만.
+//  - 자동 pull 은 Gist 기록이 이 기기 기록을 모두 담고 있고(local ⊆ remote),
+//    개수도 이 기기 이상(remoteCount >= localCount)이며 Gist 가 더 최신일 때만.
+//  - 개수가 줄어드는 방향은 물론, 개수가 같아도 내용이 다르면 "check" 로 막는다.
 function decideSyncAction(remote) {
-  const localCount = reviewedCountOf(state.progress);
-  const remoteCount = reviewedCountOf(remote.state.progress);
+  const localProgress = state.progress || {};
+  const remoteProgress = remote && remote.state && remote.state.progress ? remote.state.progress : {};
+  const localCount = reviewedCountOf(localProgress);
+  const remoteCount = reviewedCountOf(remoteProgress);
   const localTime = sync.localUpdatedAt;
   const remoteTime = payloadTimestamp(remote);
   const localEmpty = localCount === 0 || isDefaultProgress();
 
+  // 한쪽이 비어 있을 때만 자동으로 방향을 정한다.
+  if (localEmpty && remoteCount === 0) return "none";
   if (localEmpty && remoteCount > 0) return "pull";
   if (remoteCount === 0 && localCount > 0) return "push";
-  if (localEmpty && remoteCount === 0) return "none";
+
+  // 양쪽에 기록이 있다.
+  const remoteInLocal = progressCovers(localProgress, remoteProgress);
+  const localInRemote = progressCovers(remoteProgress, localProgress);
+
+  // 내용이 같으면 어느 쪽을 따라가도 잃을 기록이 없다. 시각이 앞선 쪽을 따라간다.
+  if (remoteInLocal && localInRemote && localCount === remoteCount) {
+    if (remoteTime && (!localTime || remoteTime > localTime)) return "pull";
+    if (localTime && remoteTime && localTime > remoteTime) return "push";
+    return "none";
+  }
+
   if (!localTime && !remoteTime) return "check";
-  if (!localTime) return (localCount <= 10 && remoteCount > localCount) ? "pull" : "check";
-  if (!remoteTime) return "push";
-  if (remoteTime > localTime) return "pull";
-  if (localTime > remoteTime) return "push";
-  return "none";
+
+  // 이 기기가 더 최신이고 Gist 기록을 하나도 잃지 않는 경우에만 자동으로 올린다.
+  if (remoteInLocal && localCount >= remoteCount && localTime &&
+      (!remoteTime || localTime > remoteTime)) return "push";
+
+  // Gist 가 더 최신이고 이 기기 기록을 하나도 잃지 않는 경우에만 자동으로 내려받는다.
+  if (localInRemote && remoteCount >= localCount && remoteTime &&
+      (!localTime || remoteTime > localTime)) return "pull";
+
+  // 그 밖에는 어느 쪽이든 기록이 사라질 수 있으므로 사용자가 직접 고르게 한다.
+  return "check";
 }
 
 function ghHeaders() {
@@ -1471,6 +1522,9 @@ async function pushToGist(options) {
 function scheduleCloudPush() {
   if (sync.suppress) return;
   if (!sync.token || !sync.gistId) return;
+  // 어느 쪽을 따를지 사용자가 고르기 전에는 자동으로 올리지 않는다.
+  // (이 기기에만 일부 기록이 있는 상태로 Gist 전체를 덮어쓰는 것을 막는다)
+  if (sync.pendingChoice) { setSyncBadge("check"); return; }
   if (sync.timer) clearTimeout(sync.timer);
   setSyncBadge("saving");
   sync.timer = setTimeout(() => {
@@ -1545,15 +1599,24 @@ async function connectAndSync(options) {
     const action = decideSyncAction(remote);
     if (action === "pull") {
       applyRemotePayload(remote);
+      sync.pendingChoice = false;
       sync.statusText = "Gist의 기록 " +
         reviewedCountOf(remote.state.progress).toLocaleString() + "개를 이 기기로 불러왔습니다.";
     } else if (action === "push") {
-      sync.statusText = "이 기기의 기록이 더 최신이라 Gist로 올렸습니다.";
+      sync.pendingChoice = false;
+      sync.statusText = "이 기기의 기록이 더 최신이라 Gist로 올렸습니다. (이 기기 " +
+        reviewedCountOf(state.progress).toLocaleString() + "개 → Gist " +
+        reviewedCountOf(remote.state.progress).toLocaleString() + "개)";
       await pushToGist({ silent: true });
     } else if (action === "check") {
+      sync.pendingChoice = true;
       setSyncBadge("check");
-      sync.statusText = "양쪽에 학습 기록이 있고 어느 쪽이 최신인지 알 수 없습니다. [⬆️ 지금 올리기] 또는 [⬇️ 지금 내려받기]를 직접 선택해 주세요.";
+      sync.statusText = "이 기기 " + reviewedCountOf(state.progress).toLocaleString() + "개 vs Gist " +
+        reviewedCountOf(remote.state.progress).toLocaleString() + "개(" +
+        formatSyncTime(payloadTimestamp(remote)) + "). 기록이 적은 쪽으로 자동으로 덮어쓰지 않았습니다. " +
+        "[⬆️ 지금 올리기] 또는 [⬇️ 지금 내려받기]를 직접 선택해 주세요.";
     } else {
+      sync.pendingChoice = false;
       sync.lastSyncedAt = syncNowIso();
       saveSyncMeta();
       setSyncBadge("synced");
@@ -1573,6 +1636,35 @@ async function manualPush() {
     renderSyncPanel();
     return;
   }
+  const localCount = reviewedCountOf(state.progress);
+  sync.statusText = "Gist 기록을 확인하는 중...";
+  renderSyncPanel();
+
+  // 올리기 전에 Gist 기록 수를 확인한다. 이 기기보다 많으면 실수로 덮어쓰지 않도록 한 번 더 묻는다.
+  let remote = null;
+  try {
+    remote = await fetchGistPayload();
+  } catch (error) {
+    setSyncBadge("error", error.message);
+    sync.statusText = "⚠️ Gist 기록을 확인하지 못해 올리지 않았습니다. " + syncEscape(error.message);
+    renderSyncPanel();
+    return;
+  }
+  if (remote) {
+    const remoteCount = reviewedCountOf(remote.state.progress);
+    if (remoteCount > localCount) {
+      const message = "Gist에 있는 기록(" + remoteCount.toLocaleString() + "개)이 이 기기(" +
+        localCount.toLocaleString() + "개)보다 많습니다. 정말 이 기기의 기록으로 덮어쓸까요?";
+      if (!confirm(message)) {
+        sync.statusText = "올리기를 취소했습니다. 이 기기 기록 " + localCount.toLocaleString() +
+          "개는 그대로입니다. [⬇️ 지금 내려받기]로 Gist 기록을 가져올 수 있습니다.";
+        renderSyncPanel();
+        return;
+      }
+    }
+  }
+
+  sync.pendingChoice = false;
   sync.statusText = "올리는 중...";
   renderSyncPanel();
   await pushToGist({});
@@ -1603,6 +1695,7 @@ async function manualPull() {
       return;
     }
     applyRemotePayload(remote);
+    sync.pendingChoice = false;
     sync.statusText = "Gist의 기록 " + remoteCount.toLocaleString() + "개를 불러왔습니다.";
     renderSyncPanel();
   } catch (error) {
@@ -1625,6 +1718,7 @@ function disconnectSync() {
   sync.gistId = "";
   sync.localUpdatedAt = null;
   sync.lastSyncedAt = null;
+  sync.pendingChoice = false;
   if (sync.timer) { clearTimeout(sync.timer); sync.timer = null; }
   try {
     localStorage.removeItem(SYNC_CONFIG_KEY);
@@ -1652,7 +1746,16 @@ async function refreshFromRemote() {
     const remoteTime = payloadTimestamp(remote);
     if (!remoteTime) return;
     if (!sync.localUpdatedAt || remoteTime > sync.localUpdatedAt) {
+      // Gist 가 이 기기 기록을 모두 담고 있을 때만 조용히 내려받는다.
+      // 그렇지 않으면 이 기기에만 있는 기록이 사라질 수 있다.
+      const localEmpty = reviewedCountOf(state.progress) === 0 || isDefaultProgress();
+      if (!localEmpty && !progressCovers(remote.state.progress, state.progress)) {
+        sync.pendingChoice = true;
+        setSyncBadge("check");
+        return;
+      }
       applyRemotePayload(remote);
+      sync.pendingChoice = false;
       renderSyncPanel();
     }
   } catch (error) {}
@@ -1686,14 +1789,21 @@ async function startCloudSync() {
     const action = decideSyncAction(remote);
     if (action === "pull") {
       applyRemotePayload(remote);
+      sync.pendingChoice = false;
       sync.statusText = "Gist의 최신 기록 " +
         reviewedCountOf(remote.state.progress).toLocaleString() + "개를 불러왔습니다.";
     } else if (action === "push") {
+      sync.pendingChoice = false;
       await pushToGist({ silent: true });
     } else if (action === "check") {
+      sync.pendingChoice = true;
       setSyncBadge("check");
-      sync.statusText = "양쪽에 학습 기록이 있어 자동으로 합치지 않았습니다. [⬆️ 지금 올리기] 또는 [⬇️ 지금 내려받기]를 선택해 주세요.";
+      sync.statusText = "이 기기 " + reviewedCountOf(state.progress).toLocaleString() + "개 vs Gist " +
+        reviewedCountOf(remote.state.progress).toLocaleString() + "개(" +
+        formatSyncTime(payloadTimestamp(remote)) + "). 기록이 적은 쪽으로 자동으로 덮어쓰지 않았습니다. " +
+        "[⬆️ 지금 올리기] 또는 [⬇️ 지금 내려받기]를 선택해 주세요.";
     } else {
+      sync.pendingChoice = false;
       sync.lastSyncedAt = syncNowIso();
       saveSyncMeta();
       setSyncBadge("synced");
