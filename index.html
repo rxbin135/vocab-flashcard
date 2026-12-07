@@ -189,6 +189,13 @@
     font-size: 12px;
     margin: 0 2px;
   }
+  .hint-pad {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    opacity: 0.75;
+  }
+  .hint-pad kbd { font-size: 11px; padding: 1px 5px; }
 
   .actions {
     display: grid;
@@ -416,6 +423,8 @@
     .hint { font-size: 11px; padding: 2px 0 0; white-space: nowrap; overflow: hidden; }
     .hint-full { display: none; }
     .hint-short { display: inline; }
+    .hint-pad { font-size: 10.5px; text-overflow: ellipsis; }
+    .hint-pad kbd { font-size: 10px; }
     .hint kbd { font-size: 10px; padding: 1px 4px; }
   }
 
@@ -510,6 +519,7 @@
     <kbd>←</kbd> <kbd>→</kbd> 이전/다음 ·
     <kbd>S</kbd> 섞기</span>
     <span class="hint-short"><kbd>Space</kbd> 뒤집기 · <kbd>1</kbd> 잘앎 · <kbd>2</kbd> 모름 · <kbd>←</kbd><kbd>→</kbd></span>
+    <span class="hint-pad">🎮 8BitDo Zero 2 (<kbd>Start</kbd>+<kbd>R</kbd>) · <kbd>R</kbd> 뒤집기 · <kbd>B</kbd> 앎 · <kbd>X</kbd> 모름 · <kbd>Y</kbd> 이전 · <kbd>A</kbd> 다음</span>
   </div>
 </div>
 
@@ -1061,7 +1071,7 @@ document.getElementById("backup-file").addEventListener("change", async (event) 
 document.getElementById("btn-reset").addEventListener("click", reset);
 
 // ---------------------------------------------------------------
-// ⌨️ 키보드 단축키 (로지텍 K380 같은 블루투스 키보드 포함)
+// ⌨️ 키보드 단축키 (로지텍 K380·8BitDo Zero 2 같은 블루투스 기기 포함)
 // e.key 대신 e.code 를 쓰는 이유: 한글 입력 상태에서는 e.key 가 "ㄴ" 처럼
 // 한글 자모로 들어와 영문 단축키가 먹지 않는다. e.code 는 키의 물리적 위치라
 // 한/영·대소문자와 상관없이 같은 값이 온다.
@@ -1073,6 +1083,11 @@ const KEY_ACTIONS = {
   Digit2: "unknown", Numpad2: "unknown", KeyX: "unknown",
   ArrowLeft: "prev", ArrowRight: "next",
   KeyS: "shuffle",
+  // 8BitDo Zero 2 키보드 모드(Start + R) 버튼 → G A / H X / I Y / J B / M R
+  KeyM: "flip",     // R
+  KeyH: "unknown",  // X
+  KeyI: "prev",     // Y
+  KeyG: "next",     // A
 };
 
 // e.code 를 주지 않는 예전 브라우저용 보조 표
@@ -1081,6 +1096,7 @@ const KEY_FALLBACK = {
   "1": "Digit1", "2": "Digit2",
   ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
   s: "KeyS", S: "KeyS", j: "KeyJ", J: "KeyJ", o: "KeyO", O: "KeyO", x: "KeyX", X: "KeyX",
+  m: "KeyM", M: "KeyM", h: "KeyH", H: "KeyH", i: "KeyI", I: "KeyI", g: "KeyG", G: "KeyG",
 };
 
 function syncModalOpen() {
