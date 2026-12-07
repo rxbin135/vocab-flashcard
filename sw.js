@@ -1,5 +1,5 @@
 // 오프라인용 서비스 워커: 온라인이면 최신 파일을 받아 캐시를 갱신하고, 오프라인이면 캐시로 연다.
-const CACHE = "vocab-flashcard-v5";
+const CACHE = "vocab-flashcard-v6";
 const FILES = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
