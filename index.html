@@ -1072,9 +1072,11 @@ document.getElementById("btn-reset").addEventListener("click", reset);
 
 // ---------------------------------------------------------------
 // ⌨️ 키보드 단축키 (로지텍 K380·8BitDo Zero 2 같은 블루투스 기기 포함)
-// e.key 대신 e.code 를 쓰는 이유: 한글 입력 상태에서는 e.key 가 "ㄴ" 처럼
+// e.key 대신 e.code 를 먼저 쓰는 이유: 한글 입력 상태에서는 e.key 가 "ㄴ" 처럼
 // 한글 자모로 들어와 영문 단축키가 먹지 않는다. e.code 는 키의 물리적 위치라
 // 한/영·대소문자와 상관없이 같은 값이 온다.
+// 다만 iOS/iPadOS Safari 는 e.code 를 비우거나 "Unidentified" 로 보내는 일이 있어,
+// 그때는 아래 KEY_FALLBACK 의 한글 자모 표로 e.key 를 되돌려 쓴다.
 // ---------------------------------------------------------------
 const KEY_ACTIONS = {
   Space: "flip", Enter: "flip", NumpadEnter: "flip",
@@ -1091,12 +1093,19 @@ const KEY_ACTIONS = {
 };
 
 // e.code 를 주지 않는 예전 브라우저용 보조 표
+// iOS/iPadOS Safari 는 블루투스 키보드의 e.code 를 비우거나 "Unidentified" 로 보내고,
+// 입력기가 한글 상태면 e.key 가 "ㅡ" 같은 자모로 들어온다. 그래서 두벌식 자판
+// 기준으로 영문 단축키에 대응하는 한글 자모도 함께 담아 둔다.
 const KEY_FALLBACK = {
   " ": "Space", spacebar: "Space", Enter: "Enter", "0": "Digit0",
   "1": "Digit1", "2": "Digit2",
   ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
   s: "KeyS", S: "KeyS", j: "KeyJ", J: "KeyJ", o: "KeyO", O: "KeyO", x: "KeyX", X: "KeyX",
   m: "KeyM", M: "KeyM", h: "KeyH", H: "KeyH", i: "KeyI", I: "KeyI", g: "KeyG", G: "KeyG",
+  // 한글 자모 (8BitDo Zero 2: R→ㅡ / B→ㅓ / X→ㅗ / Y→ㅑ / A→ㅎ)
+  "ㅡ": "KeyM", "ㅓ": "KeyJ", "ㅗ": "KeyH", "ㅑ": "KeyI", "ㅎ": "KeyG",
+  // 기존 영문 단축키의 한글 자모 (S→ㄴ / O→ㅐ / X→ㅌ)
+  "ㄴ": "KeyS", "ㅐ": "KeyO", "ㅌ": "KeyX",
 };
 
 function syncModalOpen() {
@@ -1131,11 +1140,14 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (isTextEntry(event.target) || isTextEntry(document.activeElement)) return;
-  if (event.isComposing) return;   // 한글 조합 중에는 간섭하지 않는다
-  const code = event.code || KEY_FALLBACK[event.key];
-  const action = KEY_ACTIONS[code];
+  // iOS 한글 입력기에서는 입력창 밖(카드 화면)에서 누른 키도 isComposing === true 로,
+  // e.code 는 "" 이나 "Unidentified" 로 오는 일이 있다. 조합 중이라는 이유만으로
+  // 버리면 단축키가 통째로 죽으므로, 실제로 단축키로 풀리는 키일 때만 처리한다.
+  // (e.key 가 "Process" 처럼 어느 단축키에도 없는 값이면 아래에서 그냥 빠져나간다.)
+  const code = (event.code && KEY_ACTIONS[event.code]) ? event.code : KEY_FALLBACK[event.key];
+  const action = code ? KEY_ACTIONS[code] : undefined;
   if (!action) return;
-  event.preventDefault();          // Space·화살표로 페이지가 스크롤되지 않게
+  event.preventDefault();          // Space·화살표로 페이지가 스크롤되지 않게, 한글 조합도 막는다
   if (event.repeat) return;        // 키를 누르고 있어도 한 번만
   runKeyboardAction(action);
 });
